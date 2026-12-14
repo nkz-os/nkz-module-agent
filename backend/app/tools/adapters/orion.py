@@ -97,6 +97,9 @@ class GetActiveAlertsArgs(BaseModel):
 # The Alert surface is frozen from nkz-module-risk/backend/app/alerts/contract.py:
 # category, alertType, severity, status, observedAt and refEntity — and only
 # those. A missing NGSI-LD attribute becomes None, never a free dict.
+# observedAt answers the issue time: SDM dateIssued (any form the broker returns),
+# else the earlier top-level observedAt, a reserved NGSI-LD name (PND-591).
+_ISSUED_NAMES = ("dateIssued", "https://smartdatamodels.org/dataModel.Alert/dateIssued", "observedAt")
 
 
 def _value(attr: Any) -> Any:
@@ -114,6 +117,14 @@ def _alert_attr(entity: dict, key: str) -> str | None:
     if isinstance(raw, dict):
         raw = raw.get("@value", raw)
     return _as_str(raw)
+
+
+def _issued_at(entity: dict) -> str | None:
+    for name in _ISSUED_NAMES:
+        value = _alert_attr(entity, name)
+        if value is not None:
+            return value
+    return None
 
 
 def _ref_attr(entity: dict, key: str) -> str | None:
@@ -158,7 +169,7 @@ def _alert_summary(entity: dict) -> AlertSummary:
         alertType=_alert_attr(entity, "alertType"),
         severity=_alert_attr(entity, "severity"),
         status=_alert_attr(entity, "status"),
-        observedAt=_alert_attr(entity, "observedAt"),
+        observedAt=_issued_at(entity),
         refEntity=_ref_attr(entity, "refEntity"),
         plain=_plain_text(entity),
         confidence=_as_float(_nkz_attr(entity, "confidence")),
