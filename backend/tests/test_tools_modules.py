@@ -945,3 +945,28 @@ async def test_get_active_alerts_pages_when_a_page_is_full(monkeypatch):
     result = await orion.get_active_alerts(_ctx(), orion.GetActiveAlertsArgs())
     assert len(result.payload) == 120
     assert [c["offset"] for c in client.calls] == [0, 50, 100]
+
+
+# PND-591: an Alert carries its issue time as SDM dateIssued; observedAt is the earlier
+# top-level attribute (a reserved NGSI-LD name). The tool still answers it as observedAt.
+_DT = {"@type": "DateTime", "@value": "2026-11-02T10:00:00Z"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("issued", [
+    {"dateIssued": {"type": "Property", "value": _DT}},
+    {"dateIssued": {"type": "Property", "value": "2026-11-02T10:00:00Z"}},
+    {"https://smartdatamodels.org/dataModel.Alert/dateIssued": {"type": "Property", "value": _DT}},
+    {"dateIssued": {"type": "Property", "value": "2026-11-02T10:00:00Z"},
+     "observedAt": "2026-10-01T00:00:00Z"},
+])
+async def test_get_active_alerts_reads_the_issue_time_from_date_issued(monkeypatch, issued):
+    alert = {"id": "urn:ngsi-ld:Alert:a4", "type": "Alert",
+             "status": {"type": "Property", "value": "active"}, **issued}
+    monkeypatch.setattr(
+        orion, "OrionClient", lambda tenant_id: _AlertOrionClient(tenant_id, [alert])
+    )
+
+    result = await orion.get_active_alerts(_ctx(), orion.GetActiveAlertsArgs())
+
+    assert result.payload[0]["observedAt"] == "2026-11-02T10:00:00Z"
